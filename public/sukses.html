@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pemesanan Berhasil - NOBAR AMAL "The Sun Gazer"</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">SU</span>
+        <span>NOBAR AMAL<small>Yayasan Satu Umat</small></span>
+      </a>
+      <span class="spacer"></span>
+      <a class="btn btn-ghost btn-sm" href="/admin/login">Admin</a>
+    </div>
+  </header>
+
+  <main class="container" style="max-width:900px">
+    <ol class="steps">
+      <li class="done">Data Pemesan</li>
+      <li class="done">Pilih Tempat Duduk</li>
+      <li class="active">Pemesanan Berhasil</li>
+    </ol>
+
+    <div id="notFound" class="card hidden" style="text-align:center">
+      <h2>Data pemesanan tidak ditemukan</h2>
+      <p class="hint">Kode pemesanan tidak valid atau sudah tidak tersedia.</p>
+      <a class="btn btn-primary" href="/">Kembali ke Beranda</a>
+    </div>
+
+    <div id="content" class="hidden">
+      <div class="success-hero" role="status" aria-live="polite">
+        <div class="success-icon">✓</div>
+        <h1 style="margin:0 0 6px">Pemesanan Berhasil!</h1>
+        <p style="margin:0;color:var(--muted)">
+          Terima kasih, <strong id="hName" style="color:var(--text)"></strong>. Tempat duduk Anda telah berhasil dipesan.
+        </p>
+      </div>
+
+      <div class="ticket">
+        <div class="main">
+          <div style="font-size:12px;letter-spacing:1px;font-weight:700;opacity:.75">NOBAR AMAL &middot; E-TIKET</div>
+          <h3>The Sun Gazer</h3>
+          <div style="font-style:italic;opacity:.8">Cinta Dari Langit</div>
+          <dl>
+            <dt>Bioskop</dt><dd>CGV fX Sudirman</dd>
+            <dt>Jadwal</dt><dd>Sabtu, 26 Desember 2026 &middot; 09.30 WIB</dd>
+            <dt>Nama</dt><dd id="tName"></dd>
+            <dt>WhatsApp</dt><dd id="tPhone"></dd>
+            <dt>Tempat Duduk</dt><dd id="tSeats"></dd>
+            <dt>Total</dt><dd id="tTotal"></dd>
+            <dt>Status</dt><dd id="tStatus"></dd>
+          </dl>
+        </div>
+        <div class="stub">
+          <div style="font-size:12px;letter-spacing:1px;font-weight:700;opacity:.75">KODE PEMESANAN</div>
+          <div class="code" id="tCode"></div>
+          <div style="margin-top:14px;font-size:12px;opacity:.75">JUMLAH KURSI</div>
+          <div style="font-size:40px;font-weight:900;line-height:1" id="tQty"></div>
+          <div style="margin-top:12px;font-size:12px;opacity:.75" id="tTime"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:22px">
+        <h3 style="margin-bottom:6px">Selesaikan Pembayaran</h3>
+        <p class="hint" style="margin-top:0">Silakan transfer sebesar <strong id="payTotal" style="color:var(--gold-2)"></strong> lalu kirim bukti transfer beserta kode pemesanan melalui WhatsApp panitia.</p>
+        <div class="pay-box">
+          <div>
+            <div class="hint">Bank Muamalat Indonesia (Kode Bank: 147)</div>
+            <div class="acc-number">303 911 7070</div>
+            <div>a.n. <strong>Yayasan Satu Umat</strong></div>
+            <div class="hint" style="margin-top:8px">Atau bayar melalui QRIS yang tertera pada poster acara.</div>
+          </div>
+          <div>
+            <div class="hint">Konfirmasi &amp; Info</div>
+            <div style="font-size:20px;font-weight:800;margin-bottom:10px">0811 1011 7070</div>
+            <a class="btn btn-green btn-block" id="waBtn" target="_blank" rel="noopener">Konfirmasi via WhatsApp</a>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
+        <button class="btn btn-gold" onclick="window.print()">Cetak / Simpan E-Tiket</button>
+        <a class="btn btn-ghost" href="/" id="againBtn">Pesan Tiket Lagi</a>
+      </div>
+
+      <div class="admin-cta">
+        <div>
+          <strong>Panitia / Admin</strong>
+          <div class="hint" style="margin:0">Lihat laporan daftar pemesanan tiket (khusus admin).</div>
+        </div>
+        <a class="btn btn-primary" href="/admin/login">Masuk Dashboard Admin</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site">Yayasan Satu Umat &middot; Instagram @satu_umat &middot; Facebook satuumat70</footer>
+
+  <script src="/js/common.js"></script>
+  <script>
+    (async function () {
+      const code = new URLSearchParams(location.search).get('kode');
+      if (!code) return show(null);
+      let booking = null;
+      try {
+        booking = (await api('/api/bookings/' + encodeURIComponent(code))).booking;
+      } catch {
+        try {
+          const cached = JSON.parse(sessionStorage.getItem('nobar_last_booking'));
+          if (cached && cached.code === code) booking = cached;
+        } catch { /* */ }
+      }
+      show(booking);
+
+      function show(b) {
+        if (!b) {
+          document.getElementById('notFound').classList.remove('hidden');
+          return;
+        }
+        const statusText = { pending: 'Menunggu Pembayaran', paid: 'LUNAS', cancelled: 'DIBATALKAN' }[b.status] || b.status;
+        document.getElementById('hName').textContent = b.name;
+        document.getElementById('tName').textContent = b.name;
+        // Nomor lengkap hanya tersimpan di sesi browser pemesan; server mengembalikan nomor tersamar.
+        const s = getBuyer();
+        document.getElementById('tPhone').textContent = s && s.buyer && s.buyer.name === b.name ? formatPhone(s.buyer.phone) : b.phone;
+        document.getElementById('tSeats').textContent = b.seats.join(', ');
+        document.getElementById('tTotal').textContent = rupiah(b.total);
+        document.getElementById('tStatus').textContent = statusText;
+        document.getElementById('tCode').textContent = b.code;
+        document.getElementById('tQty').textContent = b.quantity;
+        document.getElementById('tTime').textContent = 'Dipesan ' + formatDateTime(b.createdAt);
+        document.getElementById('payTotal').textContent = rupiah(b.total);
+
+        const msg =
+          `Assalamu'alaikum, saya ingin konfirmasi pemesanan tiket NOBAR AMAL "The Sun Gazer".\n\n` +
+          `Kode: ${b.code}\nNama: ${b.name}\nKursi: ${b.seats.join(', ')}\nTotal: ${rupiah(b.total)}\n\n` +
+          `Berikut bukti transfernya.`;
+        document.getElementById('waBtn').href = 'https://wa.me/6281110117070?text=' + encodeURIComponent(msg);
+        document.getElementById('content').classList.remove('hidden');
+      }
+    })();
+  </script>
+</body>
+</html>

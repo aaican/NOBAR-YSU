@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Dashboard Admin - NOBAR AMAL "The Sun Gazer"</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="/admin">
+        <span class="brand-mark">SU</span>
+        <span>Dashboard Admin<small>NOBAR AMAL "The Sun Gazer"</small></span>
+      </a>
+      <span class="spacer"></span>
+      <a class="btn btn-ghost btn-sm" href="/" target="_blank" rel="noopener">Halaman Pemesanan</a>
+      <button class="btn btn-ghost btn-sm" id="logoutBtn">Keluar</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:18px">
+      <div>
+        <h1 style="margin:0">Laporan Pemesanan Tiket</h1>
+        <div class="hint">CGV fX Sudirman &middot; Sabtu, 26 Desember 2026 &middot; 09.30 WIB &middot; <span id="updated"></span></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-ghost btn-sm" id="refreshBtn">↻ Muat Ulang</button>
+        <a class="btn btn-gold btn-sm" href="/api/admin/bookings.csv">⬇ Unduh CSV (Excel)</a>
+      </div>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="list">Daftar Pemesanan</button>
+      <button class="tab" data-tab="map">Denah Kursi</button>
+    </div>
+
+    <section id="tab-list" class="card">
+      <div class="toolbar">
+        <input type="search" id="q" placeholder="Cari nama, nomor WA, kode, atau kursi (mis. A5)…" />
+        <select id="statusFilter">
+          <option value="active">Semua aktif</option>
+          <option value="pending">Menunggu pembayaran</option>
+          <option value="paid">Lunas</option>
+          <option value="cancelled">Dibatalkan</option>
+          <option value="all">Semua (termasuk batal)</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Kode</th>
+              <th>Nama</th>
+              <th>WhatsApp</th>
+              <th>Kursi</th>
+              <th>Jml</th>
+              <th>Total</th>
+              <th>Status</th>
+              <th>Waktu Pesan</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-map" class="card hidden">
+      <p class="hint" style="margin-top:0">Kursi merah = sudah dipesan. Arahkan kursor ke kursi untuk melihat nama pemesan.</p>
+      <div class="seatmap-wrap" id="seatmap"></div>
+    </section>
+  </main>
+
+  <script src="/js/common.js"></script>
+  <script>
+    (function () {
+      let state = { bookings: [], stats: {}, bookedSeats: [] };
+      let layout = null;
+      const tbody = document.getElementById('tbody');
+      const q = document.getElementById('q');
+      const statusFilter = document.getElementById('statusFilter');
+
+      const STATUS = {
+        pending: '<span class="badge yellow">Menunggu Bayar</span>',
+        paid: '<span class="badge green">Lunas</span>',
+        cancelled: '<span class="badge gray">Dibatalkan</span>',
+      };
+
+      async function load() {
+        try {
+          const [ev, data] = await Promise.all([layout ? null : api('/api/event'), api('/api/admin/bookings')]);
+          if (ev) layout = ev.layout;
+          state = data;
+          document.getElementById('updated').textContent = 'diperbarui ' + new Date().toLocaleTimeString('id-ID');
+          renderStats();
+          renderTable();
+          renderMap();
+        } catch (err) {
+          if (err.status === 401) location.replace('/admin/login');
+          else toast(err.message);
+        }
+      }
+
+      function renderStats() {
+        const s = state.stats;
+        const pct = s.totalSeats ? Math.round((s.seatsSold / s.totalSeats) * 100) : 0;
+        document.getElementById('stats').innerHTML = `
+          <div class="stat"><div class="k">Kursi Terjual</div><div class="v">${s.seatsSold} / ${s.totalSeats}</div>
+            <div class="progress"><div style="width:${pct}%"></div></div><div class="s">${pct}% terisi &middot; ${s.seatsAvailable} tersisa</div></div>
+          <div class="stat"><div class="k">Jumlah Pemesanan</div><div class="v">${s.totalBookings}</div>
+            <div class="s">${s.paidBookings} lunas &middot; ${s.pendingBookings} menunggu &middot; ${s.cancelledBookings} batal</div></div>
+          <div class="stat"><div class="k">Total Nilai Pesanan</div><div class="v">${rupiah(s.revenueExpected)}</div>
+            <div class="s">dari pesanan aktif</div></div>
+          <div class="stat"><div class="k">Sudah Dibayar</div><div class="v" style="color:var(--gold-2)">${rupiah(s.revenuePaid)}</div>
+            <div class="s">belum dibayar ${rupiah(s.revenueExpected - s.revenuePaid)}</div></div>`;
+      }
+
+      function filtered() {
+        const term = q.value.trim().toLowerCase();
+        const f = statusFilter.value;
+        return state.bookings.filter((b) => {
+          if (f === 'active' && b.status === 'cancelled') return false;
+          if (!['active', 'all'].includes(f) && b.status !== f) return false;
+          if (!term) return true;
+          const hay = [b.code, b.name, b.phone, formatPhone(b.phone).replace(/\s/g, ''), b.seats.join(' ')].join(' ').toLowerCase();
+          return hay.includes(term.replace(/\s/g, '')) || hay.includes(term);
+        });
+      }
+
+      function renderTable() {
+        const list = filtered();
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="10" class="empty-state">Belum ada data pemesanan.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map((b, i) => {
+          const actions = [];
+          if (b.status === 'pending') actions.push(`<button class="btn btn-green btn-sm" data-act="paid" data-id="${b.id}">Tandai Lunas</button>`);
+          if (b.status === 'paid') actions.push(`<button class="btn btn-ghost btn-sm" data-act="pending" data-id="${b.id}">Batal Lunas</button>`);
+          if (b.status !== 'cancelled') actions.push(`<button class="btn btn-ghost btn-sm" data-act="cancelled" data-id="${b.id}">Batalkan</button>`);
+          else actions.push(`<button class="btn btn-ghost btn-sm" data-act="pending" data-id="${b.id}">Aktifkan</button>`);
+          return `<tr class="${b.status === 'cancelled' ? 'cancelled' : ''}">
+            <td>${list.length - i}</td>
+            <td class="mono" style="white-space:nowrap">${escapeHtml(b.code)}</td>
+            <td>${escapeHtml(b.name)}</td>
+            <td style="white-space:nowrap"><a href="https://wa.me/${encodeURIComponent(b.phone)}" target="_blank" rel="noopener">${escapeHtml(formatPhone(b.phone))}</a></td>
+            <td><div class="chips">${b.seats.map((s) => `<span class="chip dark">${escapeHtml(s)}</span>`).join('')}</div></td>
+            <td>${b.quantity}</td>
+            <td style="white-space:nowrap">${rupiah(b.total)}</td>
+            <td>${STATUS[b.status] || escapeHtml(b.status)}</td>
+            <td style="white-space:nowrap">${escapeHtml(formatDateTime(b.createdAt))}</td>
+            <td><div class="actions">${actions.join('')}</div></td>
+          </tr>`;
+        }).join('');
+      }
+
+      function renderMap() {
+        if (!layout) return;
+        const el = document.getElementById('seatmap');
+        renderSeatMap(el, layout, { booked: new Set(state.bookedSeats), interactive: false, highlightBooked: true });
+        const owner = {};
+        state.bookings.filter((b) => b.status !== 'cancelled').forEach((b) => b.seats.forEach((s) => (owner[s] = b)));
+        el.querySelectorAll('.seat').forEach((btn) => {
+          const b = owner[btn.dataset.seat];
+          if (b) btn.title = `${btn.dataset.seat} — ${b.name} (${b.code}) · ${b.status === 'paid' ? 'Lunas' : 'Menunggu bayar'}`;
+        });
+      }
+
+      tbody.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-act]');
+        if (!btn) return;
+        const act = btn.dataset.act;
+        const b = state.bookings.find((x) => x.id === btn.dataset.id);
+        const label = { paid: 'menandai LUNAS', pending: 'mengubah status menjadi menunggu pembayaran', cancelled: 'MEMBATALKAN (kursi akan dibuka kembali)' }[act];
+        if (!confirm(`Yakin ${label} pesanan ${b.code} atas nama ${b.name}?`)) return;
+        btn.disabled = true;
+        try {
+          await api('/api/admin/bookings/' + encodeURIComponent(b.id), { method: 'PATCH', body: { status: act } });
+          toast('Status pesanan diperbarui.');
+          await load();
+        } catch (err) {
+          if (err.status === 401) return location.replace('/admin/login');
+          toast(err.message);
+          btn.disabled = false;
+        }
+      });
+
+      document.querySelectorAll('.tab').forEach((t) =>
+        t.addEventListener('click', () => {
+          document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === t));
+          document.getElementById('tab-list').classList.toggle('hidden', t.dataset.tab !== 'list');
+          document.getElementById('tab-map').classList.toggle('hidden', t.dataset.tab !== 'map');
+        })
+      );
+
+      q.addEventListener('input', renderTable);
+      statusFilter.addEventListener('change', renderTable);
+      document.getElementById('refreshBtn').addEventListener('click', load);
+      document.getElementById('logoutBtn').addEventListener('click', async () => {
+        try { await api('/api/admin/logout', { method: 'POST' }); } catch { /* */ }
+        location.replace('/admin/login');
+      });
+
+      load();
+      setInterval(load, 15000);
+    })();
+  </script>
+</body>
+</html>

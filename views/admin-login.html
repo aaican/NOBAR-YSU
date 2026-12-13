@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Login Admin - NOBAR AMAL "The Sun Gazer"</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">SU</span>
+        <span>NOBAR AMAL<small>Dashboard Admin</small></span>
+      </a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="card login-box">
+      <h2 style="margin-bottom:4px">Login Admin</h2>
+      <p class="hint" style="margin-top:0;margin-bottom:18px">Khusus panitia untuk melihat laporan pemesanan tiket.</p>
+      <div id="err" class="alert alert-error hidden" role="alert"></div>
+      <form id="loginForm">
+        <div class="form-row">
+          <label for="username">Username</label>
+          <input type="text" id="username" autocomplete="username" required />
+        </div>
+        <div class="form-row">
+          <label for="password">Password</label>
+          <input type="password" id="password" autocomplete="current-password" required />
+        </div>
+        <button class="btn btn-primary btn-block" id="loginBtn" type="submit">Masuk</button>
+      </form>
+      <a class="btn btn-ghost btn-block" href="/" style="margin-top:10px">&larr; Kembali ke Pemesanan</a>
+    </div>
+  </main>
+
+  <script src="/js/common.js"></script>
+  <script>
+    const form = document.getElementById('loginForm');
+    const err = document.getElementById('err');
+    const btn = document.getElementById('loginBtn');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Memeriksa…';
+      try {
+        await api('/api/admin/login', {
+          method: 'POST',
+          body: { username: form.username.value.trim(), password: form.password.value },
+        });
+        location.href = '/admin';
+      } catch (e2) {
+        err.textContent = e2.message;
+        err.classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = 'Masuk';
+        form.password.value = '';
+        form.password.focus();
+      }
+    });
+  </script>
+</body>
+</html>
