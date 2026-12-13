@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pesan Tiket - NOBAR AMAL "The Sun Gazer"</title>
+  <meta name="description" content="Pemesanan tiket NOBAR AMAL The Sun Gazer di CGV fX Sudirman, Sabtu 26 Desember 2026 pukul 09.30. Rp 100.000 termasuk tiket + donasi Palestina." />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">SU</span>
+        <span>NOBAR AMAL<small>Yayasan Satu Umat</small></span>
+      </a>
+      <span class="spacer"></span>
+      <span class="contact">Info: 0811 1011 7070</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <ol class="steps">
+      <li class="active">Data Pemesan</li>
+      <li>Pilih Tempat Duduk</li>
+      <li>Pemesanan Berhasil</li>
+    </ol>
+
+    <div class="grid-2">
+      <div>
+        <img class="poster" src="/img/poster.webp" alt="Poster NOBAR AMAL The Sun Gazer di CGV fX Sudirman" />
+      </div>
+
+      <div>
+        <div class="card">
+          <span class="badge">NOBAR AMAL</span>
+          <span class="badge red">TIKET TERBATAS</span>
+          <h1 class="movie-title">The Sun Gazer</h1>
+          <p class="movie-sub">Cinta Dari Langit &middot; A film by Jastis Arimba</p>
+
+          <ul class="info-list">
+            <li>
+              <span class="ic">🎬</span>
+              <div><div class="lbl">Bioskop</div><div class="val">CGV fX Sudirman</div></div>
+            </li>
+            <li>
+              <span class="ic">📅</span>
+              <div><div class="lbl">Tanggal</div><div class="val">Sabtu, 26 Desember 2026</div></div>
+            </li>
+            <li>
+              <span class="ic">⏰</span>
+              <div><div class="lbl">Jam Tayang</div><div class="val">09.30 WIB</div></div>
+            </li>
+            <li>
+              <span class="ic">💺</span>
+              <div><div class="lbl">Ketersediaan Kursi</div><div class="val" id="availability">Memuat…</div></div>
+            </li>
+          </ul>
+
+          <div class="price-box">
+            <div>
+              <div class="price">Rp 100.000,-</div>
+              <div class="note">per kursi &middot; termasuk TIKET + DONASI PALESTINA</div>
+            </div>
+            <span class="badge yellow">Daftar Segera</span>
+          </div>
+
+          <h2 style="margin-bottom:6px">Data Pemesan</h2>
+          <p class="hint" style="margin-top:0;margin-bottom:16px">Isi nama dan nomor WhatsApp aktif untuk melanjutkan ke pemilihan tempat duduk.</p>
+
+          <div id="formError" class="alert alert-error hidden" role="alert"></div>
+
+          <form id="buyerForm" novalidate>
+            <div class="form-row">
+              <label for="name">Nama Lengkap</label>
+              <input type="text" id="name" name="name" autocomplete="name" maxlength="80" placeholder="Contoh: Ahmad Fauzi" required />
+            </div>
+            <div class="form-row">
+              <label for="phone">Nomor WhatsApp</label>
+              <input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="Contoh: 0812 3456 7890" required />
+              <div class="hint">Konfirmasi pemesanan akan dikirim ke nomor ini.</div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" id="submitBtn">Lanjut Pilih Tempat Duduk &rarr;</button>
+          </form>
+        </div>
+
+        <div class="card" style="margin-top:20px">
+          <h3>Pembayaran</h3>
+          <p style="margin:0 0 6px">Transfer ke <strong>Bank Muamalat Indonesia</strong> (Kode Bank: 147)</p>
+          <div class="acc-number">303 911 7070</div>
+          <p style="margin:4px 0 10px">a.n. <strong>Yayasan Satu Umat</strong></p>
+          <p class="hint" style="margin:0">Pembayaran juga dapat melalui QRIS yang tertera pada poster. Instagram <a href="https://instagram.com/satu_umat" target="_blank" rel="noopener">@satu_umat</a> &middot; Facebook <a href="https://facebook.com/satuumat70" target="_blank" rel="noopener">satuumat70</a></p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site">
+    Diselenggarakan oleh Yayasan Satu Umat &amp; Silah Ukhuwah Majelis 70 &middot; Info: 0811 1011 7070
+  </footer>
+
+  <script src="/js/common.js"></script>
+  <script>
+    (async function () {
+      const form = document.getElementById('buyerForm');
+      const errBox = document.getElementById('formError');
+      const btn = document.getElementById('submitBtn');
+
+      const prev = getBuyer();
+      if (prev && prev.buyer) {
+        form.name.value = prev.buyer.name;
+        form.phone.value = formatPhone(prev.buyer.phone);
+      }
+
+      try {
+        const s = await api('/api/seats');
+        document.getElementById('availability').textContent =
+          s.available > 0 ? `${s.available} dari ${s.total} kursi tersedia` : 'Kursi sudah habis';
+        if (s.available <= 0) {
+          btn.disabled = true;
+          btn.textContent = 'Tiket Habis';
+        }
+      } catch {
+        document.getElementById('availability').textContent = '-';
+      }
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errBox.classList.add('hidden');
+        const name = form.name.value.trim();
+        const phone = form.phone.value.trim();
+        if (name.length < 2) return showErr('Nama wajib diisi.');
+        if (phone.replace(/\D/g, '').length < 9) return showErr('Nomor WhatsApp wajib diisi dengan benar.');
+
+        btn.disabled = true;
+        btn.textContent = 'Memproses…';
+        try {
+          const data = await api('/api/register', { method: 'POST', body: { name, phone } });
+          setBuyer(data);
+          location.href = '/kursi';
+        } catch (err) {
+          showErr(err.message);
+          btn.disabled = false;
+          btn.innerHTML = 'Lanjut Pilih Tempat Duduk &rarr;';
+        }
+      });
+
+      function showErr(msg) {
+        errBox.textContent = msg;
+        errBox.classList.remove('hidden');
+      }
+    })();
+  </script>
+</body>
+</html>

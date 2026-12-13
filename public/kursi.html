@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pilih Tempat Duduk - NOBAR AMAL "The Sun Gazer"</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">SU</span>
+        <span>NOBAR AMAL<small>Yayasan Satu Umat</small></span>
+      </a>
+      <span class="spacer"></span>
+      <span class="contact" id="buyerLabel"></span>
+    </div>
+  </header>
+
+  <main class="container">
+    <ol class="steps">
+      <li class="done">Data Pemesan</li>
+      <li class="active">Pilih Tempat Duduk</li>
+      <li>Pemesanan Berhasil</li>
+    </ol>
+
+    <div class="grid-booking">
+      <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+          <div>
+            <h2 style="margin:0">Pilih Tempat Duduk</h2>
+            <div class="hint">Klik nomor kursi untuk memilih. Klik sekali lagi untuk membatalkan pilihan.</div>
+          </div>
+          <span class="badge" id="availBadge">…</span>
+        </div>
+
+        <div id="mapError" class="alert alert-error hidden" role="alert"></div>
+        <div class="seatmap-wrap" id="seatmap"><div class="empty-state">Memuat denah kursi…</div></div>
+
+        <div class="legend">
+          <span><i class="l-avail"></i> Tersedia</span>
+          <span><i class="l-sel"></i> Pilihan Anda</span>
+          <span><i class="l-booked"></i> Sudah dipesan</span>
+        </div>
+      </section>
+
+      <aside class="card summary">
+        <h3>Ringkasan Pesanan</h3>
+        <div class="row"><span>Film</span><strong>The Sun Gazer</strong></div>
+        <div class="row"><span>Bioskop</span><strong>CGV fX Sudirman</strong></div>
+        <div class="row"><span>Jadwal</span><strong style="text-align:right">Sabtu, 26 Des 2026<br />09.30 WIB</strong></div>
+        <div class="row"><span>Pemesan</span><strong id="sumName" style="text-align:right"></strong></div>
+        <div class="row"><span>WhatsApp</span><strong id="sumPhone"></strong></div>
+        <div class="row" style="display:block">
+          <div style="margin-bottom:8px">Kursi dipilih (<span id="sumCount">0</span>)</div>
+          <div class="chips" id="sumSeats"><span class="hint">Belum ada kursi dipilih</span></div>
+        </div>
+        <div class="row"><span>Harga / kursi</span><strong>Rp 100.000</strong></div>
+        <div class="row"><span>Total</span><span class="total" id="sumTotal">Rp 0</span></div>
+        <p class="hint" style="margin:4px 0 14px">Harga termasuk tiket + donasi Palestina. Maks. <span id="maxSeats">10</span> kursi per pemesanan.</p>
+
+        <div id="bookError" class="alert alert-error hidden" role="alert"></div>
+        <button class="btn btn-primary btn-block" id="bookBtn" disabled>Pesan Sekarang</button>
+        <a class="btn btn-ghost btn-block" href="/" style="margin-top:10px">&larr; Ubah Data Pemesan</a>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site">Info: 0811 1011 7070 &middot; Yayasan Satu Umat</footer>
+
+  <script src="/js/common.js"></script>
+  <script>
+    (async function () {
+      const session = getBuyer();
+      if (!session || !session.token) {
+        location.replace('/');
+        return;
+      }
+      const { buyer, token } = session;
+      document.getElementById('buyerLabel').textContent = buyer.name;
+      document.getElementById('sumName').textContent = buyer.name;
+      document.getElementById('sumPhone').textContent = formatPhone(buyer.phone);
+
+      const mapEl = document.getElementById('seatmap');
+      const bookBtn = document.getElementById('bookBtn');
+      const bookErr = document.getElementById('bookError');
+      const selected = new Set();
+      let booked = new Set();
+      let layout, event;
+      let submitting = false;
+      let lastKey = null;
+
+      try {
+        const data = await api('/api/event');
+        layout = data.layout;
+        event = data.event;
+        document.getElementById('maxSeats').textContent = event.maxSeatsPerBooking;
+      } catch (err) {
+        showMapErr('Gagal memuat denah kursi. Muat ulang halaman.');
+        return;
+      }
+
+      async function refreshSeats() {
+        try {
+          const s = await api('/api/seats');
+          const key = s.booked.join(',');
+          if (key === lastKey && mapEl.querySelector('.seat')) {
+            document.getElementById('availBadge').textContent = `${s.available} / ${s.total} kursi tersedia`;
+            return;
+          }
+          lastKey = key;
+          booked = new Set(s.booked);
+          // Kursi yang tadinya dipilih tetapi baru saja dipesan orang lain
+          const lost = [...selected].filter((id) => booked.has(id));
+          lost.forEach((id) => selected.delete(id));
+          if (lost.length) toast(`Kursi ${lost.join(', ')} baru saja dipesan pembeli lain.`);
+          document.getElementById('availBadge').textContent = `${s.available} / ${s.total} kursi tersedia`;
+          draw();
+        } catch {
+          /* abaikan, coba lagi pada interval berikutnya */
+        }
+      }
+
+      function draw() {
+        renderSeatMap(mapEl, layout, { booked, selected, interactive: true, onToggle: toggle });
+        updateSummary();
+      }
+
+      function toggle(id, btn) {
+        if (booked.has(id)) return;
+        if (selected.has(id)) {
+          selected.delete(id);
+          btn.classList.remove('selected');
+          btn.setAttribute('aria-pressed', 'false');
+        } else {
+          if (selected.size >= event.maxSeatsPerBooking) {
+            toast(`Maksimal ${event.maxSeatsPerBooking} kursi per pemesanan.`);
+            return;
+          }
+          selected.add(id);
+          btn.classList.add('selected');
+          btn.setAttribute('aria-pressed', 'true');
+        }
+        updateSummary();
+      }
+
+      function sortSeats(arr) {
+        return arr.sort((a, b) => (a[0] === b[0] ? Number(a.slice(1)) - Number(b.slice(1)) : a[0] < b[0] ? -1 : 1));
+      }
+
+      function updateSummary() {
+        const list = sortSeats([...selected]);
+        document.getElementById('sumCount').textContent = list.length;
+        document.getElementById('sumSeats').innerHTML = list.length
+          ? list.map((s) => `<span class="chip">${escapeHtml(s)}</span>`).join('')
+          : '<span class="hint">Belum ada kursi dipilih</span>';
+        document.getElementById('sumTotal').textContent = rupiah(list.length * event.price);
+        bookBtn.disabled = list.length === 0 || submitting;
+        bookBtn.textContent = list.length ? `Pesan ${list.length} Kursi` : 'Pesan Sekarang';
+      }
+
+      bookBtn.addEventListener('click', async () => {
+        if (!selected.size) return;
+        const list = sortSeats([...selected]);
+        const ok = confirm(
+          `Konfirmasi pemesanan:\n\nNama: ${buyer.name}\nWhatsApp: ${formatPhone(buyer.phone)}\nKursi: ${list.join(', ')}\nTotal: ${rupiah(list.length * event.price)}\n\nLanjutkan?`
+        );
+        if (!ok) return;
+
+        submitting = true;
+        bookErr.classList.add('hidden');
+        bookBtn.disabled = true;
+        bookBtn.textContent = 'Memproses…';
+        try {
+          const data = await api('/api/bookings', { method: 'POST', body: { seats: list }, token });
+          sessionStorage.setItem('nobar_last_booking', JSON.stringify(data.booking));
+          location.href = '/sukses?kode=' + encodeURIComponent(data.booking.code);
+        } catch (err) {
+          submitting = false;
+          if (err.status === 401) {
+            clearBuyer();
+            alert(err.message);
+            location.replace('/');
+            return;
+          }
+          bookErr.textContent = err.message;
+          bookErr.classList.remove('hidden');
+          if (err.status === 409 && err.data && err.data.taken) {
+            bookErr.textContent += ' Kursi: ' + err.data.taken.join(', ') + '. Silakan pilih kursi lain.';
+          }
+          await refreshSeats();
+          if (err.data && err.data.taken) {
+            err.data.taken.forEach((id) => {
+              const el = mapEl.querySelector(`[data-seat="${id}"]`);
+              if (el) el.classList.add('highlight');
+            });
+          }
+          updateSummary();
+        }
+      });
+
+      function showMapErr(msg) {
+        const el = document.getElementById('mapError');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+      }
+
+      await refreshSeats();
+      setInterval(() => { if (!submitting) refreshSeats(); }, 5000);
+    })();
+  </script>
+</body>
+</html>
